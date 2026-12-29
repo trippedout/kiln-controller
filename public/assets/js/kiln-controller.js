@@ -6,8 +6,8 @@ var running_profile_name_last = null;
 var backlog_profile_name = null;
 var oven_status = null;
 var graph = {
-    profile: { label: "Profile", data: [], color: "#75890c", draggable: false, visible: true },
-    live: { label: "Live", data: [], color: "#ffffff", draggable: false, visible: true }
+    profile: { label: "Profile", data: [], color: "#9ece6a", draggable: false, visible: true },
+    live: { label: "Live", data: [], color: "#7dcfff", draggable: false, visible: true }
 };
 var profiles = [];
 var selected_profile = 0;
@@ -423,12 +423,17 @@ function setTheme(theme) {
 function themeColors() {
     var light = currentTheme() === 'light';
     return {
-        axis: light ? 'rgba(40,38,34,0.75)' : 'rgba(216,211,197,0.85)',
-        axisDim: light ? 'rgba(40,38,34,0.6)' : 'rgba(216,211,197,0.7)',
-        grid: light ? 'rgba(40,38,34,0.14)' : 'rgba(216,211,197,0.2)',
-        gridDim: light ? 'rgba(40,38,34,0.1)' : 'rgba(216,211,197,0.15)',
-        live: light ? '#4a4640' : '#ffffff',
-        liveFill: light ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.18)'
+        axis: light ? 'rgba(40,38,34,0.75)' : 'rgba(192,202,245,0.85)',
+        axisDim: light ? 'rgba(40,38,34,0.6)' : 'rgba(169,177,214,0.72)',
+        grid: light ? 'rgba(40,38,34,0.14)' : 'rgba(65,72,104,0.45)',
+        gridDim: light ? 'rgba(40,38,34,0.1)' : 'rgba(65,72,104,0.3)',
+        profile: light ? '#75890c' : '#9ece6a',
+        live: light ? '#4a4640' : '#7dcfff',
+        liveFill: light ? 'rgba(0,0,0,0.06)' : 'rgba(125,207,255,0.16)',
+        error: light ? '#d9534f' : '#f7768e',
+        heat: light ? '#e08e26' : '#ff9e64',
+        pid: light ? '#2a7ae2' : '#7aa2f7',
+        catchup: light ? '#2a7ae2' : '#bb9af7'
     };
 }
 
@@ -436,6 +441,12 @@ function applyChartTheme() {
     var tc = themeColors();
     if (chart) {
         var ds = chart.data.datasets;
+        if (ds[PROFILE_DS]) {
+            ds[PROFILE_DS].borderColor = tc.profile;
+            ds[PROFILE_DS].backgroundColor = tc.profile;
+            ds[PROFILE_DS].pointBackgroundColor = tc.profile;
+            ds[PROFILE_DS].pointBorderColor = tc.profile;
+        }
         if (ds[LIVE_DS]) {
             ds[LIVE_DS].borderColor = tc.live;
             ds[LIVE_DS].backgroundColor = tc.liveFill;
@@ -445,6 +456,18 @@ function applyChartTheme() {
         chart.options.scales.x.grid.color = tc.grid;
         chart.options.scales.y.grid.color = tc.grid;
         chart.update('none');
+    }
+    if (preview_chart) {
+        var pds = preview_chart.data.datasets[0];
+        if (pds) {
+            pds.borderColor = tc.profile;
+            pds.backgroundColor = tc.profile;
+        }
+        preview_chart.options.scales.x.ticks.color = tc.axis;
+        preview_chart.options.scales.y.ticks.color = tc.axis;
+        preview_chart.options.scales.x.grid.color = tc.grid;
+        preview_chart.options.scales.y.grid.color = tc.grid;
+        preview_chart.update('none');
     }
     for (var k in charts) {
         if (charts.hasOwnProperty(k) && charts[k]) {
@@ -457,9 +480,23 @@ function applyChartTheme() {
                 c.options.plugins.legend.labels.color = tc.axis;
             }
             c.data.datasets.forEach(function(ds2) {
-                if (ds2.label === 'temp') {
+                if (ds2.label === 'target') {
+                    ds2.borderColor = tc.profile;
+                    ds2.backgroundColor = tc.profile;
+                } else if (ds2.label === 'temp') {
                     ds2.borderColor = tc.live;
                     ds2.backgroundColor = tc.live;
+                } else if (ds2.label === 'catchup') {
+                    ds2.pointBackgroundColor = tc.catchup;
+                } else if (ds2.label === 'error' || ds2.label === 'read errors') {
+                    ds2.borderColor = tc.error;
+                    ds2.backgroundColor = tc.error;
+                } else if (ds2.label === 'heat' || ds2.label === 'heat rate') {
+                    ds2.borderColor = tc.heat;
+                    ds2.backgroundColor = tc.heat;
+                } else if (ds2.label === 'p' || ds2.label === 'i' || ds2.label === 'd') {
+                    ds2.borderColor = tc.pid;
+                    ds2.backgroundColor = tc.pid;
                 }
             });
             c.update('none');
@@ -481,12 +518,12 @@ function createChart() {
                     label: 'Profile',
                     data: [],
                     order: 2,
-                    borderColor: '#75890c',
-                    backgroundColor: '#75890c',
+                    borderColor: tc.profile,
+                    backgroundColor: tc.profile,
                     borderWidth: 2,
                     pointRadius: 0,
-                    pointBackgroundColor: '#75890c',
-                    pointBorderColor: '#75890c',
+                    pointBackgroundColor: tc.profile,
+                    pointBorderColor: tc.profile,
                     pointHitRadius: 30,
                     pointHoverRadius: 6,
                     showLine: true,
@@ -2011,8 +2048,7 @@ function drawPreviewChart(pts) {
         preview_chart.destroy();
         preview_chart = null;
     }
-    // modals stay light in both themes, so always the light-theme axes
-    var tc = { axis: 'rgba(40,38,34,0.75)', grid: 'rgba(40,38,34,0.14)' };
+    var tc = themeColors();
     var maxX = pts.length ? pts[pts.length - 1][0] : 0;
     var maxY = pts.reduce(function(m, p) { return Math.max(m, p[1]); }, 0);
     var xs = axisStep(maxX);
@@ -2024,8 +2060,8 @@ function drawPreviewChart(pts) {
             datasets: [{
                 label: 'Schedule',
                 data: pts.map(function(p) { return { x: p[0], y: p[1] }; }),
-                borderColor: '#75890c',
-                backgroundColor: '#75890c',
+                borderColor: tc.profile,
+                backgroundColor: tc.profile,
                 borderWidth: 2,
                 pointRadius: 3,
                 pointHoverRadius: 6,
@@ -2174,8 +2210,8 @@ function create_charts() {
       data: [],
       dragData: false,
       order: 2,
-      borderColor: '#9cb310',
-      backgroundColor: '#9cb310',
+      borderColor: tc.profile,
+      backgroundColor: tc.profile,
       borderWidth: 2,
       pointRadius: 0,
       tension: 0
@@ -2199,30 +2235,30 @@ function create_charts() {
       order: 3,
       showLine: false,
       pointRadius: 3,
-      pointBackgroundColor: '#6ec6ff'
+      pointBackgroundColor: tc.catchup
     }
   ];
 
   charts.error = make_line_chart('chart-error');
-  charts.error.data.datasets = [line_dataset('error', '#ff8a80')];
+  charts.error.data.datasets = [line_dataset('error', tc.error)];
 
   charts.temperrors = make_line_chart('chart-temp-errors');
-  charts.temperrors.data.datasets = [line_dataset('read errors', '#ff8a80')];
+  charts.temperrors.data.datasets = [line_dataset('read errors', tc.error)];
 
   charts.heat = make_line_chart('chart-heat');
-  charts.heat.data.datasets = [line_dataset('heat', '#ffb14e')];
+  charts.heat.data.datasets = [line_dataset('heat', tc.heat)];
 
   charts.heatrate = make_line_chart('chart-heat-rate');
-  charts.heatrate.data.datasets = [line_dataset('heat rate', '#ffb14e')];
+  charts.heatrate.data.datasets = [line_dataset('heat rate', tc.heat)];
 
   charts.p = make_line_chart('chart-p');
-  charts.p.data.datasets = [line_dataset('p', '#6ec6ff')];
+  charts.p.data.datasets = [line_dataset('p', tc.pid)];
 
   charts.i = make_line_chart('chart-i');
-  charts.i.data.datasets = [line_dataset('i', '#6ec6ff')];
+  charts.i.data.datasets = [line_dataset('i', tc.pid)];
 
   charts.d = make_line_chart('chart-d');
-  charts.d.data.datasets = [line_dataset('d', '#6ec6ff')];
+  charts.d.data.datasets = [line_dataset('d', tc.pid)];
 
   applyChartTheme();
 }
