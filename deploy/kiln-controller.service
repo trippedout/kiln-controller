@@ -1,0 +1,15 @@
+[Unit]
+Description=Kiln Controller Web Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trippedout
+WorkingDirectory=/home/trippedout/kiln-controller
+ExecStart=/home/trippedout/kiln-controller/venv/bin/python /home/trippedout/kiln-controller/kiln-controller.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
